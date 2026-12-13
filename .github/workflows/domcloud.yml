@@ -1,0 +1,26 @@
+name: Deploy to DOM Cloud
+'on':
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check webhook secrets
+        id: check
+        env:
+          S: ${{ secrets.WEBHOOK_SECRET }}
+          A: ${{ secrets.WEBHOOK_AUTH }}
+        run: |
+          if [ -n "$S" ] && [ -n "$A" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "WEBHOOK_SECRET / WEBHOOK_AUTH not set yet, skipping deploy"; fi
+      - name: Pull latest site on DOM Cloud
+        if: steps.check.outputs.ok == 'true'
+        uses: distributhor/workflow-webhook@v3
+        env:
+          webhook_url: https://my.domcloud.co/api/githubdeploy
+          webhook_secret: ${{ secrets.WEBHOOK_SECRET }}
+          webhook_auth: ${{ secrets.WEBHOOK_AUTH }}
+          data: >-
+            {"commands":["git reset --hard && git pull"]}
