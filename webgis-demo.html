@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Land Parcel WebGIS Demo — ZSpatial</title><meta name="description" content="Land Parcel WebGIS Demo — ZSpatial">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    
+    <!-- Proj4js library for dynamic coordinate conversion (TM3 48.1 to WGS84) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.8.0/proj4.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for sidebar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #f87171;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #dc2626;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+        /* Pulse Animation for highlighted feature */
+        @keyframes pulseBorder {
+            0% { stroke-opacity: 0.5; fill-opacity: 0.3; }
+            50% { stroke-opacity: 1.0; fill-opacity: 0.6; }
+            100% { stroke-opacity: 0.5; fill-opacity: 0.3; }
+        }
+        .highlighted-parcel {
+            animation: pulseBorder 1.5s infinite;
+        }
+        /* Leaflet custom styling to match red theme */
+        .leaflet-bar a {
+            background-color: #ffffff !important;
+            color: #991b1b !important;
+            transition: all 0.2s;
+        }
+        .leaflet-bar a:hover {
+            background-color: #fef2f2 !important;
+            color: #dc2626 !important;
+        }
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border: 1px solid #fee2e2;
+        }
+        /* Drag & Drop area styling */
+        .drag-over {
+            border-color: #dc2626 !important;
+            background-color: #fef2f2 !important;
+        }
+    </style>
+<!--seo--><link rel="canonical" href="https://zspatial.proasn.my.id/webgis-demo.html"><meta name="robots" content="index,follow"><meta property="og:type" content="website"><meta property="og:site_name" content="ZSpatial"><meta property="og:url" content="https://zspatial.proasn.my.id/webgis-demo.html"><meta property="og:title" content="Land Parcel WebGIS Demo — ZSpatial"><meta property="og:description" content="Land Parcel WebGIS Demo — ZSpatial"><meta property="og:image" content="https://zspatial.proasn.my.id/assets/images/topography/aerial.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d1014"><!--seo--></head>
+<body class="bg-gray-50 overflow-hidden h-screen flex flex-col">
+
+    <!-- Main Header -->
+    <header class="bg-gradient-to-r from-red-800 via-red-700 to-rose-900 text-white shadow-md z-10 py-3 px-4 flex items-center justify-between border-b-4 border-amber-500">
+        <div class="flex items-center gap-3">
+            <div class="bg-white p-1 rounded-lg shadow-inner flex items-center justify-center w-12 h-14 shrink-0">
+                <img src="logo.svg" alt="ZSpatial" class="max-h-full max-w-full object-contain">
+            </div>
+            <div>
+                <h1 class="text-base sm:text-xl font-bold tracking-tight flex items-center gap-2">
+                    <span>LAND PARCEL WEBGIS · PINANG KENCANA (DEMO)</span>
+                </h1>
+                <p class="text-xs text-rose-100 font-light flex items-center gap-1">
+                    <i class="fa-solid fa-map-location-dot text-amber-400"></i> 
+                    East Tanjungpinang district, Tanjungpinang, Riau Islands, Indonesia
+                </p>
+            </div>
+        </div>
+        
+        <!-- Quick stats badges for Desktop -->
+        <div class="hidden md:flex items-center gap-4">
+            <div class="bg-black/20 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-white/10 text-right">
+                <span class="block text-[10px] text-rose-200 uppercase font-semibold">Live reprojection</span>
+                <span class="text-xs font-bold text-amber-300">TM-3 Zone 48.1 &harr; WGS84</span>
+            </div>
+            <div class="bg-black/20 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-white/10 text-right">
+                <span class="block text-[10px] text-rose-200 uppercase font-semibold">Map status</span>
+                <span class="text-xs font-bold text-green-300 flex items-center gap-1 justify-end">
+                    <span class="w-2 h-2 rounded-full bg-green-400 animate-ping"></span> Live
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="flex-1 flex overflow-hidden relative">
+        
+        <!-- Sidebar Panel -->
+        <aside id="sidebar" class="w-full md:w-96 bg-white border-r border-gray-200 flex flex-col h-full z-10 shadow-lg transition-transform duration-300 ease-in-out absolute md:relative -translate-x-full md:translate-x-0">
+            <!-- Sidebar Header & Tab Switching -->
+            <div class="p-3 bg-gray-50 border-b border-gray-200 flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-gray-800 text-xs flex items-center gap-2">
+                        <i class="fa-solid fa-circle-info text-red-600"></i> Land WebGIS panel
+                    </h2>
+                    <button onclick="toggleSidebar()" class="md:hidden text-gray-500 hover:text-red-600">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+                <!-- Tabs Navigation (4 Tabs) -->
+                <div class="grid grid-cols-4 bg-gray-200 rounded-lg p-1 text-[10px] font-bold gap-1">
+                    <button onclick="switchTab('tab-ringkasan')" id="btn-tab-ringkasan" class="py-1.5 rounded-md text-center bg-white text-red-700 shadow-sm transition-all">
+                        Overview
+                    </button>
+                    <button onclick="switchTab('tab-daftar')" id="btn-tab-daftar" class="py-1.5 rounded-md text-center text-gray-600 hover:bg-white/50 transition-all">
+                        Parcels
+                    </button>
+                    <button onclick="switchTab('tab-input')" id="btn-tab-input" class="py-1.5 rounded-md text-center text-gray-600 hover:bg-white/50 transition-all flex items-center justify-center gap-0.5">
+                        Import <i class="fa-solid fa-file-import text-amber-500 animate-bounce"></i>
+                    </button>
+                    <button onclick="switchTab('tab-umap')" id="btn-tab-umap" class="py-1.5 rounded-md text-center text-gray-600 hover:bg-white/50 transition-all">
+                        uMap
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab Content Area -->
+            <div class="flex-1 overflow-y-auto p-4 space-y-6">
+                
+                <!-- Tab 1: Ringkasan & Statistik -->
+                <div id="tab-ringkasan" class="space-y-6">
+                    <!-- Kelurahan info card -->
+                    <div class="bg-gradient-to-br from-red-50 to-rose-100 rounded-xl p-4 border border-red-100 space-y-2">
+                        <h3 class="font-bold text-red-950 text-sm flex items-center gap-1.5">
+                            <i class="fa-solid fa-building text-red-600"></i> Pinang Kencana village
+                        </h3>
+                        <p class="text-xs text-red-800 leading-relaxed">
+                            Digital land parcels shown in real time. Upload your own GeoJSON in the <strong>Import</strong> tab to update the map instantly. Parcel data is anonymized sample data.
+                        </p>
+                    </div>
+
+                    <!-- Statistics Dashboard -->
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Mapped parcel statistics</h4>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-white border border-gray-200 rounded-xl p-3 shadow-sm hover:shadow-md transition">
+                                <span class="text-[10px] text-gray-500 block">Total parcels</span>
+                                <span id="stat-total-persil" class="text-xl font-extrabold text-red-600">-</span>
+                            </div>
+                            <div class="bg-white border border-gray-200 rounded-xl p-3 shadow-sm hover:shadow-md transition">
+                                <span class="text-[10px] text-gray-500 block">Total area</span>
+                                <span id="stat-total-luas" class="text-xs font-extrabold text-red-950 block mt-2 truncate">- m²</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chart Breakdown for TIPEHAK -->
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Land rights breakdown</h4>
+                        <div id="tipehak-breakdown" class="space-y-3">
+                            <div class="animate-pulse flex space-x-4">
+                                <div class="flex-1 space-y-4 py-1">
+                                    <div class="h-4 bg-gray-200 rounded w-3/4"></div>
+                                    <div class="space-y-2">
+                                        <div class="h-3 bg-gray-200 rounded"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Filter Control Panel -->
+                    <div class="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-3">
+                        <h4 class="text-xs font-bold uppercase text-gray-600 tracking-wider flex items-center gap-1.5">
+                            <i class="fa-solid fa-filter text-amber-500"></i> Filter Visualisasi Peta
+                        </h4>
+                        
+                        <div class="space-y-2">
+                            <label class="block text-[11px] font-medium text-gray-700">Neighbourhood unit (RT/RW)</label>
+                            <select id="filter-rtrw" onchange="applyFilters()" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white focus:ring-red-500 focus:border-red-500">
+                                <option value="all">All RT/RW</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="block text-[11px] font-medium text-gray-700">Land right type</label>
+                            <select id="filter-tipehak" onchange="applyFilters()" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white focus:ring-red-500 focus:border-red-500">
+                                <option value="all">All land right types</option>
+                                <option value="Hak Milik">Hak Milik (freehold)</option>
+                                <option value="Hak Pakai">Hak Pakai (right of use)</option>
+                                <option value="Hak Guna Bangunan">Hak Guna Bangunan (building right)</option>
+                                <option value="Kosong">Empty (not yet identified)</option>
+                            </select>
+                        </div>
+                        
+                        <button onclick="resetFilters()" class="w-full bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs py-2 px-4 rounded-lg transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-arrow-rotate-left"></i> Reset Filter
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Daftar Persil & Pencarian Interaktif -->
+                <div id="tab-daftar" class="hidden space-y-4">
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+                            <i class="fa-solid fa-magnifying-glass text-gray-400"></i>
+                        </span>
+                        <input type="text" id="search-input" onkeyup="searchParcels()" placeholder="Search parcel ID, RT, RW or type..." class="w-full text-xs pl-9 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-red-500 focus:border-red-500" />
+                    </div>
+
+                    <div class="flex items-center justify-between text-[11px] text-gray-500">
+                        <span id="search-count">Showing - parcels</span>
+                        <span class="italic">Click an item to zoom to it on the map</span>
+                    </div>
+
+                    <!-- Scrollable Parcel List container -->
+                    <div id="parcel-list" class="space-y-2 max-h-[450px] overflow-y-auto pr-1">
+                        <!-- Dynamic list elements -->
+                    </div>
+                </div>
+
+                <!-- Tab 3: NEW! Dynamic GeoJSON File Importer -->
+                <div id="tab-input" class="hidden space-y-5">
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-2">
+                        <h4 class="font-bold text-amber-950 text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-cloud-arrow-up text-amber-600"></i> Upload your own spatial data
+                        </h4>
+                        <p class="text-[11px] text-amber-900 leading-relaxed">
+                            Import your parcel geometries as a <strong>GeoJSON (.geojson / .json)</strong> file directly onto the map.
+                        </p>
+                    </div>
+
+                    <!-- Import Configuration Panel -->
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-3 shadow-sm">
+                        <h5 class="text-xs font-bold text-gray-800 uppercase tracking-wide">Import settings</h5>
+                        
+                        <!-- CRS Selector -->
+                        <div class="space-y-1.5">
+                            <label class="block text-[11px] font-semibold text-gray-600">Source file projection:</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="border rounded-lg p-2 flex items-center gap-2 cursor-pointer hover:bg-gray-50 transition">
+                                    <input type="radio" name="import-crs" value="EPSG:23833" checked class="text-red-600 focus:ring-red-500">
+                                    <span class="text-[10px] font-medium text-gray-700">TM-3 48.1<br><span class="text-[9px] text-gray-400">EPSG:23833</span></span>
+                                </label>
+                                <label class="border rounded-lg p-2 flex items-center gap-2 cursor-pointer hover:bg-gray-50 transition">
+                                    <input type="radio" name="import-crs" value="EPSG:4326" class="text-red-600 focus:ring-red-500">
+                                    <span class="text-[10px] font-medium text-gray-700">WGS 84<br><span class="text-[9px] text-gray-400">Global GPS</span></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Import Method (Append/Overwrite) -->
+                        <div class="space-y-1.5">
+                            <label class="block text-[11px] font-semibold text-gray-600">Import mode:</label>
+                            <select id="import-mode" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
+                                <option value="replace">Replace current data</option>
+                                <option value="append">Append to existing data</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Drag & Drop Zone -->
+                    <div id="drop-zone" class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-red-500 hover:bg-red-50/20 transition cursor-pointer flex flex-col items-center justify-center gap-2">
+                        <i class="fa-solid fa-folder-open text-3xl text-gray-400" id="upload-icon"></i>
+                        <p class="text-xs font-semibold text-gray-700" id="upload-text">Drag & drop a GeoJSON file here</p>
+                        <p class="text-[10px] text-gray-400">or click to choose a file</p>
+                        <input type="file" id="file-uploader" accept=".json,.geojson" class="hidden">
+                    </div>
+
+                    <!-- Custom Alert / Toast Box Inside Sidebar -->
+                    <div id="import-alert" class="hidden p-3 rounded-lg text-xs font-medium border"></div>
+
+                    <!-- Instructions / Help Box -->
+                    <div class="border border-gray-100 rounded-xl p-3.5 space-y-2 bg-gray-50 text-[11px]">
+                        <h4 class="font-semibold text-gray-800 flex items-center gap-1">
+                            <i class="fa-solid fa-graduation-cap text-red-600"></i> Preparing the file (QGIS / ArcGIS)
+                        </h4>
+                        <ol class="list-decimal list-inside text-gray-600 space-y-1 pl-1 leading-normal">
+                            <li>Open your project in desktop GIS (QGIS / ArcMap / ArcGIS Pro).</li>
+                            <li>Right-click the parcel layer &rarr; <strong>Export / Save Features As...</strong></li>
+                            <li>Choose output format: <strong>GeoJSON</strong></li>
+                            <li>Choose the CRS:
+                                <ul class="list-disc list-inside pl-4 text-gray-500 space-y-0.5">
+                                    <li><strong>EPSG:23833</strong> (if your data is in local TM-3 metres)</li>
+                                    <li><strong>EPSG:4326</strong> (if your data is already in latitude/longitude degrees)</li>
+                                </ul>
+                            </li>
+                            <li>Save the file and drop it into the box above.</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <!-- Tab 4: uMap Integration & Export data -->
+                <div id="tab-umap" class="hidden space-y-4">
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
+                        <h4 class="font-bold text-amber-950 text-sm flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-question text-amber-600"></i> What is uMap?
+                        </h4>
+                        <p class="text-xs text-amber-900 leading-relaxed">
+                            <strong>uMap</strong> is an open-source OpenStreetMap tool for making and sharing custom web maps in minutes.
+                        </p>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Send the data to uMap</h4>
+                        <p class="text-xs text-gray-600">
+                            This WebGIS converts the local TM-3 cadastral grid to standard WGS84 GeoJSON, ready to import into uMap with no manual conversion.
+                        </p>
+                        
+                        <div class="bg-red-50 border border-red-100 rounded-xl p-4 space-y-3">
+                            <h5 class="text-xs font-bold text-red-950 flex items-center gap-1">
+                                <i class="fa-solid fa-download text-red-600"></i> Export WGS84 GeoJSON
+                            </h5>
+                            <p class="text-[11px] text-red-800">
+                                Download the Pinang Kencana parcel layer, reprojected to WGS84.
+                            </p>
+                            <button onclick="exportGeoJSON()" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs py-2.5 px-4 rounded-lg transition-all flex items-center justify-center gap-2 shadow-sm">
+                                <i class="fa-solid fa-file-arrow-down"></i> Download GeoJSON
+                            </button>
+                        </div>
+
+                        <!-- Guide step list -->
+                        <div class="space-y-2 pt-2">
+                            <h4 class="text-xs font-bold text-gray-700">Steps to load it in uMap:</h4>
+                            <ol class="list-decimal list-inside text-xs text-gray-600 space-y-1.5 pl-1">
+                                <li>Click the GeoJSON download button above.</li>
+                                <li>Open <a href="https://umap.openstreetmap.fr/" target="_blank" class="text-red-600 hover:underline font-semibold">umap.openstreetmap.fr <i class="fa-solid fa-up-right-from-square text-[10px]"></i></a>.</li>
+                                <li>Click <strong>"Create a map"</strong> at the top right.</li>
+                                <li>Click the <strong>"Import data"</strong> icon (up arrow) on the right.</li>
+                                <li>Choose the downloaded GeoJSON and click <strong>"Import"</strong>.</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Sidebar Footer with metadata -->
+            <div class="p-3 bg-gray-50 border-t border-gray-200 text-center">
+                <span class="text-[10px] text-gray-400 font-medium block">ZSpatial WebGIS demo · Pinang Kencana parcels · <a href="index.html" class="underline">zspatial.proasn.my.id</a></span>
+            </div>
+        </aside>
+
+        <!-- Toggle Button for Mobile view -->
+        <button onclick="toggleSidebar()" class="md:hidden absolute top-4 left-4 z-20 bg-red-700 text-white p-3 rounded-full shadow-lg hover:bg-red-800 transition-all flex items-center justify-center">
+            <i class="fa-solid fa-bars text-lg"></i>
+        </button>
+
+        <!-- Floating Info Panel & Legend on Map -->
+        <div class="absolute bottom-4 right-4 z-20 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-gray-200 p-4 w-72 max-w-full space-y-3">
+            <div class="flex items-center justify-between border-b border-gray-100 pb-1.5">
+                <h3 class="text-xs font-extrabold text-gray-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-map-pin text-red-600"></i> LEGEND
+                </h3>
+                <span class="text-[9px] bg-red-100 text-red-800 font-semibold px-1.5 py-0.5 rounded-full">PINANG KENCANA</span>
+            </div>
+            
+            <div class="space-y-2">
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-4 h-4 rounded border-2 border-red-700 bg-red-600/40 inline-block shrink-0"></span>
+                    <span class="text-gray-700 font-medium">Hak Milik (freehold)</span>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-4 h-4 rounded border-2 border-rose-600 bg-rose-500/40 inline-block shrink-0"></span>
+                    <span class="text-gray-700 font-medium">Hak Pakai (right of use)</span>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-4 h-4 rounded border-2 border-amber-600 bg-amber-500/40 inline-block shrink-0"></span>
+                    <span class="text-gray-700 font-medium">Hak Guna Bangunan (building right)</span>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-4 h-4 rounded border-2 border-slate-500 bg-slate-300/40 inline-block shrink-0"></span>
+                    <span class="text-gray-700 font-medium">Empty / not yet identified</span>
+                </div>
+            </div>
+
+            <!-- Coordinates widget -->
+            <div class="bg-gray-50 rounded-lg p-2 border border-gray-100 flex items-center justify-between text-[10px] text-gray-500 font-mono">
+                <span>Cursor:</span>
+                <span id="coord-display">0.938, 104.511</span>
+            </div>
+        </div>
+
+        <!-- Map Canvas -->
+        <main class="flex-1 h-full relative">
+            <div id="map"></div>
+        </main>
+        
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <script>
+        // Define projections using Proj4js
+        // EPSG:23833 is DGN95 / Indonesia TM-3 zone 48.1
+        proj4.defs("EPSG:23833", "+proj=tmerc +lat_0=0 +lon_0=103.5 +k=0.9999 +x_0=200000 +y_0=1500000 +ellps=WGS84 +units=m +no_defs");
+
+        // RAW GEOJSON DATA FROM THE USER (TM3 Projected Coordinates)
+        const rawGeoJSON = {
+            "type": "FeatureCollection",
+            "name": "Persil_PKC",
+            "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:EPSG::23833" } },
+            "features": [
+                { "type": "Feature", "properties": { "FID_Persil": 36, "OBJECTID": 37, "TIPEHAK": "Hak Milik", "Luas": 19393.868, "HAK": null, "FID_RTRWKe": 41, "RT": "01", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.07", "KETERANGAN": "Pemekaran RT.04/02 (Jalan Nuri)", "Jumlah_KK": 310 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312589.763, 1603875.357 ], [ 312589.718, 1603875.254 ], [ 312589.813, 1603875.577 ], [ 312589.763, 1603875.357 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 1260, "OBJECTID": 1261, "TIPEHAK": "Hak Milik", "Luas": 112.500, "HAK": null, "FID_RTRWKe": 13, "RT": "05", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.05/RW.07", "KETERANGAN": "Penggabungan RT. 01 03 RW.03", "Jumlah_KK": 407 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313590.962, 1605475.415 ], [ 313583.904, 1605465.099 ], [ 313576.476, 1605470.181 ], [ 313583.534, 1605480.497 ], [ 313590.962, 1605475.415 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 2381, "OBJECTID": 2382, "TIPEHAK": "Hak Milik", "Luas": 89.814, "HAK": null, "FID_RTRWKe": 14, "RT": "07", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.07/RW.07", "KETERANGAN": "RT.02/03", "Jumlah_KK": 450 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313639.677, 1605274.881 ], [ 313633.225, 1605272.131 ], [ 313628.253, 1605283.891 ], [ 313634.652, 1605286.729 ], [ 313639.677, 1605274.881 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 3743, "OBJECTID": 3744, "TIPEHAK": "Hak Milik", "Luas": 669.632, "HAK": null, "FID_RTRWKe": 6, "RT": "01", "RW": "03", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.03", "KETERANGAN": "RT.01/02", "Jumlah_KK": 310 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312774.525, 1602688.387 ], [ 312748.033, 1602671.593 ], [ 312741.461, 1602693.178 ], [ 312767.579, 1602709.266 ], [ 312774.525, 1602688.387 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5296, "OBJECTID": 5297, "TIPEHAK": "Hak Milik", "Luas": 2907.239, "HAK": null, "FID_RTRWKe": 0, "RT": "01", "RW": "01", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.01", "KETERANGAN": "Penggabungan RT.01 RT.02 / RW.01", "Jumlah_KK": 418 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312603.363, 1602092.022 ], [ 312601.374, 1602088.737 ], [ 312527.757, 1601964.446 ], [ 312512.062, 1601975.845 ], [ 312534.222, 1602015.687 ], [ 312589.743, 1602104.358 ], [ 312603.363, 1602092.022 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5542, "OBJECTID": 5543, "TIPEHAK": "Hak Milik", "Luas": 127.194, "HAK": null, "FID_RTRWKe": 13, "RT": "05", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.05/RW.07", "KETERANGAN": "Penggabungan RT. 01 03 RW.03", "Jumlah_KK": 407 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313576.106, 1605485.579 ], [ 313569.048, 1605475.262 ], [ 313561.408, 1605479.264 ], [ 313566.041, 1605490.874 ], [ 313572.366, 1605488.138 ], [ 313576.106, 1605485.579 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5547, "OBJECTID": 5548, "TIPEHAK": "Hak Milik", "Luas": 104.000, "HAK": null, "FID_RTRWKe": 13, "RT": "05", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.05/RW.07", "KETERANGAN": "Penggabungan RT. 01 03 RW.03", "Jumlah_KK": 407 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313581.083, 1605421.956 ], [ 313575.586, 1605411.419 ], [ 313575.431, 1605411.121 ], [ 313568.109, 1605415.714 ], [ 313573.791, 1605426.365 ], [ 313581.083, 1605421.956 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5548, "OBJECTID": 5549, "TIPEHAK": "Hak Milik", "Luas": 112.500, "HAK": null, "FID_RTRWKe": 13, "RT": "05", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.05/RW.07", "KETERANGAN": "Penggabungan RT. 01 03 RW.03", "Jumlah_KK": 407 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313583.534, 1605480.497 ], [ 313576.476, 1605470.181 ], [ 313569.048, 1605475.262 ], [ 313576.106, 1605485.579 ], [ 313583.534, 1605480.497 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5602, "OBJECTID": 5603, "TIPEHAK": "Hak Milik", "Luas": 3536.056, "HAK": null, "FID_RTRWKe": 41, "RT": "01", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.07", "KETERANGAN": "Pemekaran RT.04/02 (Jalan Nuri)", "Jumlah_KK": 310 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312986.763, 1603663.386 ], [ 312960.738, 1603600.822 ], [ 312929.780, 1603616.333 ], [ 312923.778, 1603602.772 ], [ 312910.573, 1603609.677 ], [ 312941.992, 1603684.150 ], [ 312986.763, 1603663.386 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5615, "OBJECTID": 5616, "TIPEHAK": "Hak Milik", "Luas": 117.352, "HAK": null, "FID_RTRWKe": 13, "RT": "05", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.05/RW.07", "KETERANGAN": "Penggabungan RT. 01 03 RW.03", "Jumlah_KK": 407 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313566.041, 1605490.874 ], [ 313561.408, 1605479.264 ], [ 313553.533, 1605481.303 ], [ 313556.278, 1605493.498 ], [ 313556.358, 1605493.851 ], [ 313561.646, 1605492.628 ], [ 313566.041, 1605490.874 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 5782, "OBJECTID": 5783, "TIPEHAK": "Hak Milik", "Luas": 562.268, "HAK": null, "FID_RTRWKe": 17, "RT": "02", "RW": "02", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.02/RW.02", "KETERANGAN": "Penggabungan RT 01 03 RW.07 & RT.04/08", "Jumlah_KK": 441 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313558.764, 1601954.443 ], [ 313554.409, 1601948.675 ], [ 313554.294, 1601948.738 ], [ 313541.740, 1601955.650 ], [ 313566.731, 1601987.470 ], [ 313578.748, 1601980.906 ], [ 313558.764, 1601954.443 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 6613, "OBJECTID": 6614, "TIPEHAK": "Hak Pakai", "Luas": 25205.223, "HAK": null, "FID_RTRWKe": 0, "RT": "01", "RW": "01", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.01", "KETERANGAN": "Penggabungan RT.01 RT.02 / RW.01", "Jumlah_KK": 418 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312767.043, 1602190.920 ], [ 312751.327, 1602187.213 ], [ 312721.687, 1602181.071 ], [ 312734.155, 1602186.084 ], [ 312766.071, 1602194.326 ], [ 312767.043, 1602190.920 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 6614, "OBJECTID": 6615, "TIPEHAK": "Hak Pakai", "Luas": 25205.223, "HAK": null, "FID_RTRWKe": 6, "RT": "01", "RW": "03", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.03", "KETERANGAN": "RT.01/02", "Jumlah_KK": 310 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312581.561, 1603017.109 ], [ 312581.937, 1603015.047 ], [ 312582.090, 1603015.297 ], [ 312582.718, 1603013.148 ], [ 312591.237, 1602987.358 ], [ 312618.513, 1602904.777 ], [ 312622.082, 1602897.632 ], [ 312627.374, 1602887.038 ], [ 312665.771, 1602822.627 ], [ 312674.033, 1602806.825 ], [ 312680.097, 1602793.483 ], [ 312685.489, 1602768.231 ], [ 312690.055, 1602729.128 ], [ 312693.640, 1602704.109 ], [ 312699.103, 1602679.294 ], [ 312707.161, 1602659.745 ], [ 312717.172, 1602642.562 ], [ 312730.490, 1602628.689 ], [ 312750.271, 1602614.309 ], [ 312768.092, 1602600.729 ], [ 312775.060, 1602595.420 ], [ 312784.760, 1602584.039 ], [ 312788.020, 1602577.830 ], [ 312778.889, 1602572.956 ], [ 312775.745, 1602580.394 ], [ 312715.940, 1602630.877 ], [ 312707.679, 1602648.823 ], [ 312691.862, 1602671.968 ], [ 312684.699, 1602709.684 ], [ 312681.509, 1602741.049 ], [ 312675.541, 1602770.825 ], [ 312673.144, 1602779.977 ], [ 312665.524, 1602803.465 ], [ 312648.114, 1602846.617 ], [ 312609.938, 1602909.519 ], [ 312598.882, 1602942.347 ], [ 312596.284, 1602952.620 ], [ 312590.249, 1602976.488 ], [ 312585.780, 1602990.031 ], [ 312576.185, 1603019.110 ], [ 312580.595, 1603020.418 ], [ 312581.561, 1603017.109 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 6615, "OBJECTID": 6616, "TIPEHAK": "Hak Pakai", "Luas": 25205.223, "HAK": null, "FID_RTRWKe": 7, "RT": "06", "RW": "02", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.06/RW.02", "KETERANGAN": "RT.05/08", "Jumlah_KK": 286 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312797.504, 1602552.484 ], [ 312796.567, 1602552.030 ], [ 312800.557, 1602537.935 ], [ 312801.696, 1602534.992 ], [ 312803.421, 1602527.793 ], [ 312806.477, 1602522.632 ], [ 312807.178, 1602520.821 ], [ 312807.404, 1602521.067 ], [ 312814.855, 1602508.486 ], [ 312827.393, 1602492.590 ], [ 312847.109, 1602465.737 ], [ 312861.925, 1602434.766 ], [ 312870.925, 1602414.786 ], [ 312876.284, 1602395.792 ], [ 312878.170, 1602368.328 ], [ 312877.956, 1602343.702 ], [ 312876.795, 1602320.589 ], [ 312872.899, 1602301.025 ], [ 312865.742, 1602275.778 ], [ 312855.918, 1602254.244 ], [ 312845.315, 1602242.287 ], [ 312831.815, 1602228.078 ], [ 312824.190, 1602221.343 ], [ 312822.773, 1602226.094 ], [ 312838.482, 1602237.394 ], [ 312842.403, 1602253.601 ], [ 312846.372, 1602259.823 ], [ 312855.387, 1602279.582 ], [ 312856.391, 1602283.122 ], [ 312862.196, 1602303.603 ], [ 312865.849, 1602321.946 ], [ 312868.946, 1602353.012 ], [ 312868.928, 1602354.539 ], [ 312868.829, 1602362.814 ], [ 312873.898, 1602383.766 ], [ 312855.412, 1602437.752 ], [ 312813.011, 1602494.193 ], [ 312799.192, 1602524.913 ], [ 312782.404, 1602564.637 ], [ 312782.232, 1602565.193 ], [ 312781.913, 1602565.800 ], [ 312778.889, 1602572.956 ], [ 312788.020, 1602577.830 ], [ 312792.439, 1602569.415 ], [ 312796.858, 1602555.182 ], [ 312797.504, 1602552.484 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 6616, "OBJECTID": 6617, "TIPEHAK": "Hak Pakai", "Luas": 25205.223, "HAK": null, "FID_RTRWKe": 9, "RT": "08", "RW": "01", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.08/RW.01", "KETERANGAN": "RT.05/09", "Jumlah_KK": 307 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312824.190, 1602221.343 ], [ 312819.723, 1602217.397 ], [ 312796.150, 1602201.818 ], [ 312774.655, 1602192.716 ], [ 312767.043, 1602190.920 ], [ 312766.071, 1602194.326 ], [ 312785.630, 1602199.377 ], [ 312822.773, 1602226.094 ], [ 312824.190, 1602221.343 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 6617, "OBJECTID": 6618, "TIPEHAK": "Hak Pakai", "Luas": 25205.223, "HAK": null, "FID_RTRWKe": 20, "RT": "01", "RW": "06", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.06", "KETERANGAN": "RT.02/02", "Jumlah_KK": 329 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312605.386, 1603272.773 ], [ 312604.759, 1603270.394 ], [ 312604.732, 1603270.291 ], [ 312604.666, 1603270.042 ], [ 312600.635, 1603254.750 ], [ 312578.314, 1603170.076 ], [ 312575.846, 1603160.714 ], [ 312574.311, 1603154.889 ], [ 312565.243, 1603118.634 ], [ 312564.808, 1603096.916 ], [ 312567.429, 1603071.794 ], [ 312578.721, 1603026.833 ], [ 312580.595, 1603020.418 ], [ 312576.185, 1603019.110 ], [ 312573.386, 1603027.592 ], [ 312557.481, 1603081.795 ], [ 312557.251, 1603125.416 ], [ 312568.032, 1603168.407 ], [ 312584.110, 1603226.182 ], [ 312598.951, 1603272.983 ], [ 312600.665, 1603272.746 ], [ 312605.386, 1603272.773 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 8634, "OBJECTID": 8635, "TIPEHAK": "Hak Milik", "Luas": 545.050, "HAK": null, "FID_RTRWKe": 7, "RT": "06", "RW": "02", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.06/RW.02", "KETERANGAN": "RT.05/08", "Jumlah_KK": 286 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312844.061, 1602260.451 ], [ 312849.922, 1602284.676 ], [ 312855.830, 1602283.266 ], [ 312844.061, 1602260.451 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 9705, "OBJECTID": 9706, "TIPEHAK": "Kosong", "Luas": 2631.381, "HAK": null, "FID_RTRWKe": 7, "RT": "06", "RW": "02", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.06/RW.02", "KETERANGAN": "RT.05/08", "Jumlah_KK": 286 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312868.928, 1602354.539 ], [ 312868.946, 1602353.012 ], [ 312865.849, 1602321.946 ], [ 312862.196, 1602303.603 ], [ 312856.391, 1602283.122 ], [ 312855.387, 1602279.582 ], [ 312846.372, 1602259.823 ], [ 312842.403, 1602253.601 ], [ 312843.897, 1602259.774 ], [ 312844.061, 1602260.451 ], [ 312855.830, 1602283.266 ], [ 312849.922, 1602284.676 ], [ 312867.089, 1602355.626 ], [ 312868.222, 1602355.169 ], [ 312868.928, 1602354.539 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 11261, "OBJECTID": 11262, "TIPEHAK": "Hak Milik", "Luas": 127.500, "HAK": null, "FID_RTRWKe": 41, "RT": "01", "RW": "07", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.07", "KETERANGAN": "Pemekaran RT.04/02 (Jalan Nuri)", "Jumlah_KK": 310 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 312889.905, 1603821.779 ], [ 312886.710, 1603808.627 ], [ 312881.453, 1603809.819 ], [ 312884.396, 1603823.151 ], [ 312889.905, 1603821.779 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 11280, "OBJECTID": 11281, "TIPEHAK": "Hak Milik", "Luas": 389.799, "HAK": null, "FID_RTRWKe": 6, "RT": "01", "RW": "03", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.03", "KETERANGAN": "RT.01/02", "Jumlah_KK": 310 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313472.507, 1603072.778 ], [ 313460.665, 1603055.837 ], [ 313441.690, 1603059.576 ], [ 313457.159, 1603079.632 ], [ 313472.507, 1603072.778 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 11300, "OBJECTID": 11301, "TIPEHAK": "Hak Milik", "Luas": 606.515, "HAK": null, "FID_RTRWKe": 7, "RT": "06", "RW": "02", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.06/RW.02", "KETERANGAN": "RT.05/08", "Jumlah_KK": 286 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313233.483, 1602073.594 ], [ 313209.385, 1602056.221 ], [ 313192.653, 1602074.814 ], [ 313202.949, 1602078.306 ], [ 313213.413, 1602087.143 ], [ 313233.483, 1602073.594 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 11301, "OBJECTID": 11302, "TIPEHAK": "Hak Milik", "Luas": 585.284, "HAK": null, "FID_RTRWKe": 7, "RT": "06", "RW": "02", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.06/RW.02", "KETERANGAN": "RT.05/08", "Jumlah_KK": 286 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313247.182, 1602080.720 ], [ 313240.823, 1602077.480 ], [ 313218.589, 1602092.439 ], [ 313226.902, 1602103.077 ], [ 313233.888, 1602110.151 ], [ 313241.150, 1602116.804 ], [ 313247.182, 1602080.720 ] ] ] ] } },
+                { "type": "Feature", "properties": { "FID_Persil": 11342, "OBJECTID": 11343, "TIPEHAK": "Hak Guna Bangunan", "Luas": 4030.002, "HAK": null, "FID_RTRWKe": 34, "RT": "01", "RW": "05", "KELURAHAN": "PINANG KENCANA", "KECAMATAN": "TANJUNGPINANG TIMUR", "RT_RW": "RT.01/RW.05", "KETERANGAN": "Penggabungan RT.05 06 RW.11", "Jumlah_KK": 300 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 313605.407, 1603446.858 ], [ 313557.964, 1603398.949 ], [ 313553.489, 1603401.857 ], [ 313561.936, 1603413.022 ], [ 313529.697, 1603445.834 ], [ 313547.324, 1603485.055 ], [ 313500.179, 1603497.948 ], [ 313514.349, 1603518.534 ], [ 313515.006, 1603518.711 ], [ 313516.258, 1603519.243 ], [ 313605.407, 1603446.858 ] ] ] ] } }
+            ]
+        };
+
+        // State global untuk data spasial yang sedang aktif di peta (WGS84)
+        let wgs84GeoJSON = {
+            "type": "FeatureCollection",
+            "name": "Persil_PKC_WGS84",
+            "features": []
+        };
+
+        // Map Initialization centered on Pinang Kencana, Tanjungpinang Timur
+        const map = L.map('map', {
+            zoomControl: false 
+        }).setView([0.9385, 104.5090], 15);
+
+        // Add standard zoom control at top right
+        L.control.zoom({
+            position: 'topright'
+        }).addTo(map);
+
+        // --- PEMBARUAN: Google Maps Tile Layers ---
+        
+        // 1. Google Maps Hybrid (Citra Satelit Resolusi Tinggi + Label Jalan & Fasilitas)
+        // Kita tambahkan .addTo(map) di sini agar ini menjadi peta default yang muncul pertama kali
+        const googleHybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            maxZoom: 22,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+            attribution: '&copy; Google Maps'
+        }).addTo(map);
+
+        // 2. Google Maps Satelit Polos (Tanpa Nama Jalan)
+        const googleSatellite = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+            maxZoom: 22,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+            attribution: '&copy; Google Maps'
+        });
+
+        // 3. OpenStreetMap
+        const openStreetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap contributors'
+        });
+
+        // 4. Esri Satellite (Bawaan sebelumnya)
+        const satelliteMap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri'
+        });
+
+        // Pengalih Layer Peta (Layer Control) di Pojok Kanan Atas
+        const baseMaps = {
+            "Google Satellite (hybrid)": googleHybrid,
+            "Google Satellite": googleSatellite,
+            "Satelit (Esri)": satelliteMap,
+            "OpenStreetMap Vector": openStreetMap
+        };
+        L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
+
+        // Color coding schema based on Red Nuances
+        function getParcelStyle(feature) {
+            const tipeHak = feature.properties.TIPEHAK;
+            let fillColor = "#ef4444"; // default red
+            let strokeColor = "#b91c1c"; // deep red
+
+            switch (tipeHak) {
+                case "Hak Milik":
+                    fillColor = "#dc2626"; // Strong scarlet red
+                    strokeColor = "#991b1b"; // Dark crimson border
+                    break;
+                case "Hak Pakai":
+                    fillColor = "#f43f5e"; // Rose Red
+                    strokeColor = "#be123c"; // Deep Rose
+                    break;
+                case "Hak Guna Bangunan":
+                    fillColor = "#f97316"; // Reddish Amber/Orange
+                    strokeColor = "#c2410c"; // Dark Orange
+                    break;
+                case "Kosong":
+                default:
+                    fillColor = "#cbd5e1"; // Slate (unidentified/empty)
+                    strokeColor = "#475569";
+                    break;
+            }
+
+            return {
+                fillColor: fillColor,
+                weight: 2,
+                opacity: 1,
+                color: strokeColor,
+                fillOpacity: 0.45
+            };
+        }
+
+        let geojsonLayer;
+        let highlightedLayer = null;
+
+        // Custom Hover & Click Actions for GeoJSON
+        function onEachFeature(feature, layer) {
+            const props = feature.properties;
+            
+            // Format fallback properties
+            const displayId = props.OBJECTID || props.FID_Persil || Math.floor(Math.random() * 100000);
+            const displayLuas = props.Luas || props.LUAS || 0;
+            const displayTipe = props.TIPEHAK || "Kosong";
+            const displayRtrw = props.RT_RW || (props.RT && props.RW ? `RT.${props.RT}/RW.${props.RW}` : "Tidak Terdata");
+            const displayKel = props.KELURAHAN || "PINANG KENCANA";
+            const displayKec = props.KECAMATAN || "TANJUNGPINANG TIMUR";
+            const displayKet = props.KETERANGAN || props.keterangan || "";
+
+            const popupContent = `
+                <div class="p-2 space-y-2 text-xs text-gray-800" style="min-width: 200px">
+                    <div class="flex items-center justify-between border-b border-gray-100 pb-1.5">
+                        <span class="font-extrabold text-gray-900 text-sm">Parcel ID: #${displayId}</span>
+                        <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                            displayTipe === 'Hak Milik' ? 'bg-red-100 text-red-800' :
+                            displayTipe === 'Hak Pakai' ? 'bg-rose-100 text-rose-800' :
+                            displayTipe === 'Hak Guna Bangunan' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-800'
+                        }">${displayTipe}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-x-2 gap-y-1">
+                        <span class="text-gray-400">Area:</span>
+                        <span class="font-bold text-right">${Math.round(displayLuas).toLocaleString('en-US')} m²</span>
+                        <span class="text-gray-400">RT/RW:</span>
+                        <span class="font-bold text-right">${displayRtrw}</span>
+                        <span class="text-gray-400">Village:</span>
+                        <span class="font-semibold text-right text-[11px]">${displayKel}</span>
+                    </div>
+                    ${displayKet ? `
+                    <div class="bg-gray-50 p-2 rounded-lg border border-gray-100 mt-2">
+                        <span class="text-[10px] text-gray-500 block">Notes:</span>
+                        <span class="font-medium text-[11px] text-gray-700 block mt-0.5">${displayKet}</span>
+                    </div>` : ''}
+                </div>
+            `;
+            layer.bindPopup(popupContent);
+
+            layer.on({
+                mouseover: function(e) {
+                    const l = e.target;
+                    if (l !== highlightedLayer) {
+                        l.setStyle({
+                            fillOpacity: 0.7,
+                            weight: 3,
+                            color: '#e11d48'
+                        });
+                        l.bringToFront();
+                    }
+                },
+                mouseout: function(e) {
+                    const l = e.target;
+                    if (l !== highlightedLayer) {
+                        geojsonLayer.resetStyle(l);
+                    }
+                },
+                click: function(e) {
+                    highlightParcel(e.target);
+                }
+            });
+        }
+
+        // Highlight selected parcel on click or list select
+        function highlightParcel(layer) {
+            if (highlightedLayer) {
+                geojsonLayer.resetStyle(highlightedLayer);
+                L.DomUtil.removeClass(highlightedLayer._path, 'highlighted-parcel');
+            }
+
+            highlightedLayer = layer;
+            
+            highlightedLayer.setStyle({
+                fillColor: '#991b1b',
+                fillOpacity: 0.6,
+                weight: 4,
+                color: '#f43f5e'
+            });
+            highlightedLayer.bringToFront();
+            
+            L.DomUtil.addClass(highlightedLayer._path, 'highlighted-parcel');
+            highlightedLayer.openPopup();
+        }
+
+        // Reproject coordinate arrays dynamically (supporting Polygon & MultiPolygon)
+        function reprojectFeatureCoordinates(feature, fromCRS) {
+            if (!feature.geometry || !feature.geometry.coordinates) return feature;
+            
+            const reprojected = JSON.parse(JSON.stringify(feature)); // deep copy
+            const type = reprojected.geometry.type;
+
+            const convertCoord = (coord) => {
+                const converted = proj4(fromCRS, "EPSG:4326", [coord[0], coord[1]]);
+                return [converted[0], converted[1]]; // [lng, lat]
+            };
+
+            if (type === "Polygon") {
+                reprojected.geometry.coordinates = reprojected.geometry.coordinates.map(ring => ring.map(convertCoord));
+            } else if (type === "MultiPolygon") {
+                reprojected.geometry.coordinates = reprojected.geometry.coordinates.map(poly => 
+                    poly.map(ring => ring.map(convertCoord))
+                );
+            } else if (type === "Point") {
+                reprojected.geometry.coordinates = convertCoord(reprojected.geometry.coordinates);
+            }
+
+            return reprojected;
+        }
+
+        // Main map rendering trigger
+        function renderGeoJSON(data) {
+            if (geojsonLayer) {
+                map.removeLayer(geojsonLayer);
+            }
+
+            geojsonLayer = L.geoJSON(data, {
+                style: getParcelStyle,
+                onEachFeature: onEachFeature
+            }).addTo(map);
+
+            if (data.features.length > 0) {
+                map.fitBounds(geojsonLayer.getBounds(), { padding: [20, 20] });
+            }
+        }
+
+        // Calculate and display dynamic dashboard stats based on loaded active data
+        function computeDashboardStats() {
+            const features = wgs84GeoJSON.features;
+            const totalPersil = features.length;
+            
+            const totalLuas = features.reduce((sum, f) => {
+                const l = f.properties.Luas || f.properties.LUAS || 0;
+                return sum + l;
+            }, 0);
+
+            document.getElementById('stat-total-persil').textContent = totalPersil;
+            document.getElementById('stat-total-luas').textContent = `${Math.round(totalLuas).toLocaleString('en-US')} m²`;
+
+            // Sebaran tipe hak
+            const typeCounts = {};
+            const typeColors = {
+                "Hak Milik": "bg-red-600",
+                "Hak Pakai": "bg-rose-500",
+                "Hak Guna Bangunan": "bg-amber-500",
+                "Kosong": "bg-slate-400"
+            };
+
+            features.forEach(f => {
+                const tipe = f.properties.TIPEHAK || "Kosong";
+                typeCounts[tipe] = (typeCounts[tipe] || 0) + 1;
+            });
+
+            let breakdownHTML = "";
+            Object.keys(typeCounts).forEach(type => {
+                const count = typeCounts[type];
+                const percentage = totalPersil > 0 ? Math.round((count / totalPersil) * 100) : 0;
+                const colorClass = typeColors[type] || "bg-rose-700";
+
+                breakdownHTML += `
+                    <div class="space-y-1">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-semibold text-gray-700 flex items-center gap-1">
+                                <span class="w-2.5 h-2.5 rounded-full ${colorClass} inline-block"></span> ${type}
+                            </span>
+                            <span class="font-bold text-gray-900">${count} Bidang (${percentage}%)</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div class="${colorClass} h-2 rounded-full" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('tipehak-breakdown').innerHTML = breakdownHTML || `<p class="text-xs text-gray-400 italic">No land rights data yet.</p>`;
+
+            // Populates dynamic RT/RW Dropdown
+            const rtrwSet = new Set();
+            features.forEach(f => {
+                const rt = f.properties.RT;
+                const rw = f.properties.RW;
+                if (rt && rw) {
+                    rtrwSet.add(`RT.${rt}/RW.${rw}`);
+                } else if (f.properties.RT_RW) {
+                    rtrwSet.add(f.properties.RT_RW);
+                }
+            });
+
+            const rtrwSelect = document.getElementById('filter-rtrw');
+            rtrwSelect.innerHTML = '<option value="all">All RT/RW</option>';
+            Array.from(rtrwSet).sort().forEach(item => {
+                const option = document.createElement('option');
+                option.value = item;
+                option.textContent = item;
+                rtrwSelect.appendChild(option);
+            });
+        }
+
+        // Populates Search Result Listing panel
+        function populateParcelList(featuresToRender) {
+            const listContainer = document.getElementById('parcel-list');
+            listContainer.innerHTML = '';
+
+            document.getElementById('search-count').textContent = `Showing ${featuresToRender.length} parcels`;
+
+            if (featuresToRender.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-8 text-gray-400 text-xs">
+                        <i class="fa-solid fa-triangle-exclamation text-lg mb-2 block text-amber-500"></i> No parcels match your search.
+                    </div>`;
+                return;
+            }
+
+            featuresToRender.forEach(feature => {
+                const props = feature.properties;
+                const item = document.createElement('div');
+                item.className = "bg-white border border-gray-100 hover:border-red-300 rounded-xl p-3 shadow-sm hover:shadow-md transition cursor-pointer text-xs space-y-1.5 hover:bg-red-50/20";
+                
+                const displayId = props.OBJECTID || props.FID_Persil || "Spasial";
+                const displayTipe = props.TIPEHAK || "Kosong";
+                const displayLuas = props.Luas || props.LUAS || 0;
+                const displayRtrw = props.RT_RW || (props.RT && props.RW ? `RT.${props.RT}/RW.${props.RW}` : "Tidak Terdata");
+                const displayKet = props.KETERANGAN || props.keterangan || "";
+
+                const typeColorBadge = 
+                    displayTipe === 'Hak Milik' ? 'bg-red-100 text-red-800 border-red-200' :
+                    displayTipe === 'Hak Pakai' ? 'bg-rose-100 text-rose-800 border-rose-200' :
+                    displayTipe === 'Hak Guna Bangunan' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-gray-100 text-gray-800 border-gray-200';
+
+                item.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-red-950">Parcel #${displayId}</span>
+                        <span class="px-2 py-0.5 border rounded-full text-[9px] font-bold ${typeColorBadge}">${displayTipe}</span>
+                    </div>
+                    <div class="grid grid-cols-2 text-gray-500 gap-y-0.5">
+                        <span>Area: <strong class="text-gray-800">${Math.round(displayLuas).toLocaleString('en-US')} m²</strong></span>
+                        <span class="text-right">RT/RW: <strong class="text-gray-800">${displayRtrw}</strong></span>
+                    </div>
+                    ${displayKet ? `<div class="text-[10px] text-gray-400 italic truncate">${displayKet}</div>` : ''}
+                `;
+
+                // Item Click event: flies camera to feature
+                item.onclick = function() {
+                    geojsonLayer.eachLayer(layer => {
+                        const lProps = layer.feature.properties;
+                        if ((lProps.OBJECTID && lProps.OBJECTID === props.OBJECTID) || 
+                            (lProps.FID_Persil && lProps.FID_Persil === props.FID_Persil)) {
+                            map.flyTo(layer.getBounds().getCenter(), 18, {
+                                animate: true,
+                                duration: 1.2
+                            });
+                            setTimeout(() => {
+                                highlightParcel(layer);
+                            }, 1200);
+                        }
+                    });
+                    
+                    if (window.innerWidth < 768) {
+                        toggleSidebar();
+                    }
+                };
+
+                listContainer.appendChild(item);
+            });
+        }
+
+        // Drag and Drop Logic Implementation
+        const dropZone = document.getElementById('drop-zone');
+        const fileUploader = document.getElementById('file-uploader');
+
+        dropZone.onclick = () => fileUploader.click();
+
+        dropZone.ondragover = (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        };
+
+        dropZone.ondragleave = () => {
+            dropZone.classList.remove('drag-over');
+        };
+
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length > 0) {
+                processUploadedFile(e.dataTransfer.files[0]);
+            }
+        };
+
+        fileUploader.onchange = (e) => {
+            if (e.target.files.length > 0) {
+                processUploadedFile(e.target.files[0]);
+            }
+        };
+
+        // Core Logic for File Processing & Projection Parsing
+        function processUploadedFile(file) {
+            const reader = new FileReader();
+            const alertBox = document.getElementById('import-alert');
+            
+            // Reset Alert Box
+            alertBox.className = "p-3 rounded-lg text-xs font-medium border hidden";
+
+            reader.onload = function(event) {
+                try {
+                    const parsedData = JSON.parse(event.target.result);
+                    
+                    // Basic GeoJSON Validation
+                    if (!parsedData.type || parsedData.type !== "FeatureCollection" || !parsedData.features) {
+                        throw new Error("The file is not a valid GeoJSON FeatureCollection.");
+                    }
+
+                    const selectedCRS = document.querySelector('input[name="import-crs"]:checked').value;
+                    const importMode = document.getElementById('import-mode').value;
+
+                    // Reproject the uploaded dataset to standard WGS84 if they are in TM3
+                    let processedFeatures = [];
+                    parsedData.features.forEach(feature => {
+                        let tempFeat = feature;
+                        if (selectedCRS === "EPSG:23833") {
+                            // Convert Coordinate TM-3 Zone 48.1 to WGS84
+                            tempFeat = reprojectFeatureCoordinates(feature, "EPSG:23833");
+                        }
+                        processedFeatures.push(tempFeat);
+                    });
+
+                    // Update Global State according to Replace vs Append mode
+                    if (importMode === "replace") {
+                        wgs84GeoJSON.features = processedFeatures;
+                    } else {
+                        wgs84GeoJSON.features = wgs84GeoJSON.features.concat(processedFeatures);
+                    }
+
+                    // Render and recalculate everything
+                    renderGeoJSON(wgs84GeoJSON);
+                    computeDashboardStats();
+                    populateParcelList(wgs84GeoJSON.features);
+
+                    // Show success status
+                    alertBox.textContent = `Imported ${processedFeatures.length} new parcels.`;
+                    alertBox.className = "p-3 rounded-lg text-xs font-medium border bg-green-50 border-green-200 text-green-800 block";
+                    
+                    // Auto switch back to overview tab to show stats
+                    setTimeout(() => {
+                        switchTab('tab-ringkasan');
+                    }, 1500);
+
+                } catch (error) {
+                    alertBox.textContent = `Could not read the file: ${error.message}`;
+                    alertBox.className = "p-3 rounded-lg text-xs font-medium border bg-red-50 border-red-200 text-red-800 block";
+                }
+            };
+
+            reader.readAsText(file);
+        }
+
+        // Apply interactive sidebar Filters (RT/RW and TipeHak)
+        function applyFilters() {
+            const filterRtRw = document.getElementById('filter-rtrw').value;
+            const filterTipeHak = document.getElementById('filter-tipehak').value;
+
+            const filteredFeatures = wgs84GeoJSON.features.filter(f => {
+                const rt_rw = f.properties.RT_RW || (f.properties.RT && f.properties.RW ? `RT.${f.properties.RT}/RW.${f.properties.RW}` : null);
+                const matchRtRw = (filterRtRw === "all") || (rt_rw === filterRtRw);
+                const matchTipeHak = (filterTipeHak === "all") || (f.properties.TIPEHAK === filterTipeHak);
+                return matchRtRw && matchTipeHak;
+            });
+
+            const filteredGeoJSON = {
+                "type": "FeatureCollection",
+                "features": filteredFeatures
+            };
+            renderGeoJSON(filteredGeoJSON);
+            populateParcelList(filteredFeatures);
+        }
+
+        // Reset Filter form
+        function resetFilters() {
+            document.getElementById('filter-rtrw').value = "all";
+            document.getElementById('filter-tipehak').value = "all";
+            applyFilters();
+        }
+
+        // Live text Search filtering inside Sidebar List
+        function searchParcels() {
+            const keyword = document.getElementById('search-input').value.toLowerCase();
+            
+            const filtered = wgs84GeoJSON.features.filter(f => {
+                const props = f.properties;
+                const displayId = props.OBJECTID || props.FID_Persil || "";
+                const displayTipe = props.TIPEHAK || "";
+                const displayRtrw = props.RT_RW || (props.RT && props.RW ? `RT.${props.RT}/RW.${props.RW}` : "");
+                const displayKet = props.KETERANGAN || props.keterangan || "";
+
+                return (
+                    displayId.toString().includes(keyword) ||
+                    displayTipe.toLowerCase().includes(keyword) ||
+                    displayRtrw.toLowerCase().includes(keyword) ||
+                    displayKet.toLowerCase().includes(keyword)
+                );
+            });
+
+            populateParcelList(filtered);
+        }
+
+        // Tab Switching Logic inside Sidebar
+        function switchTab(tabId) {
+            document.getElementById('tab-ringkasan').classList.add('hidden');
+            document.getElementById('tab-daftar').classList.add('hidden');
+            document.getElementById('tab-input').classList.add('hidden');
+            document.getElementById('tab-umap').classList.add('hidden');
+
+            const tabs = ['tab-ringkasan', 'tab-daftar', 'tab-input', 'tab-umap'];
+            tabs.forEach(id => {
+                const btn = document.getElementById(`btn-${id}`);
+                btn.className = "py-1.5 rounded-md text-center text-gray-600 hover:bg-white/50 transition-all";
+            });
+
+            document.getElementById(tabId).classList.remove('hidden');
+            const activeBtn = document.getElementById(`btn-${tabId}`);
+            activeBtn.className = "py-1.5 rounded-md text-center bg-white text-red-700 shadow-sm transition-all";
+        }
+
+        // Collapsible Sidebar panel for Mobile
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            if (sidebar.classList.contains('-translate-x-full')) {
+                sidebar.classList.remove('-translate-x-full');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+            }
+        }
+
+        // Exports transformed WGS84 GeoJSON data for direct uMap import
+        function exportGeoJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(wgs84GeoJSON, null, 2));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", "Pinang_Kencana_Pertanahan_WGS84.geojson");
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+        }
+
+        // Capture mouse movement coordinate display
+        map.on('mousemove', function(e) {
+            const lat = e.latlng.lat.toFixed(6);
+            const lng = e.latlng.lng.toFixed(6);
+            document.getElementById('coord-display').textContent = `${lat}, ${lng}`;
+        });
+
+        // Initialize WebGIS setup on load
+        window.onload = function() {
+            // First load: Reproject default/embedded raw TM-3 dataset to WGS84
+            rawGeoJSON.features.forEach(feature => {
+                const converted = reprojectFeatureCoordinates(feature, "EPSG:23833");
+                wgs84GeoJSON.features.push(converted);
+            });
+
+            // Initial render on map
+            renderGeoJSON(wgs84GeoJSON);
+            computeDashboardStats();
+            populateParcelList(wgs84GeoJSON.features);
+        };
+    </script>
+<!--cfwa--><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "d423f97d98fc43179257d06a68482a0a"}'></script><!--cfwa--></body>
+</html>
